@@ -1,0 +1,19 @@
+playwright/tests/utils.test.ts
+  s_25edd8b7fe6320::t_0f67cdab6f0d54 1,4,8-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "72423589ae6d037951207350d8dde560e5f153b4",
+  "prompts": {},
+  "sessions": {
+    "s_25edd8b7fe6320": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "ef55d5bddf0b4f21bc87a76a900aa67a",
+        "model": "glm-5.3-ioa"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
