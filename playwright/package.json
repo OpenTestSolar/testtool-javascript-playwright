@@ -1,6 +1,6 @@
 {
   "name": "testsolar-oss-playwright",
-  "version": "0.2.40",
+  "version": "0.2.41",
   "description": "TestSolar support for playwright tool",
   "main": "main.js",
   "scripts": {
