@@ -1,0 +1,35 @@
+playwright/testtool.yaml
+  s_25edd8b7fe6320::t_9d64aeb3a001d5 58-60,62-69
+  s_25edd8b7fe6320::t_4827a5de8cde72 57,61,70-83
+playwright/src/playwrightx/utils.ts
+  s_25edd8b7fe6320::t_f39aa00456836b 427-441
+  s_25edd8b7fe6320::t_4bae5b4693e68f 873-886
+  s_303fae958f4913::t_8a1c6e828536c6 52-54,56-58
+  s_25edd8b7fe6320::t_c153db76edbd7c 481,483,490,492,500,502,507,509
+  s_25edd8b7fe6320::t_86d17d50569944 418-426
+  s_303fae958f4913::t_9460fb99389852 631-648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "28e07053bd637fc5e2b82f9397f2c6895f0fd3d5",
+  "prompts": {},
+  "sessions": {
+    "s_25edd8b7fe6320": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "ef55d5bddf0b4f21bc87a76a900aa67a",
+        "model": "glm-5.3-ioa"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    },
+    "s_303fae958f4913": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "208cc0c8ca3640e3b43418e4c4ef06c0",
+        "model": "glm-5.3-ioa"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
