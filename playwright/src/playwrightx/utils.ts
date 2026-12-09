@@ -49,9 +49,13 @@ interface Result {
   attachments?: AttachmentInfo[];
 }
 
+// 兼容两种 annotation 格式：
+// 旧版 Playwright 不校验 schema，原始对象 { owner, description } 会被原样透传进报告；
+// 新版 Playwright（1.4x+）严格校验，规范格式为 { type: string, description?: string }
 interface Annotations {
-  owner: string;
-  description: string;
+  type?: string;
+  owner?: string;
+  description?: string;
 }
 
 interface Test {
@@ -411,6 +415,30 @@ export function generateCommands(
   // 默认启用trace，只有当明确设置TESTSOLAR_TTP_TRACE为"0"时才关闭
   const disableTrace = process.env.TESTSOLAR_TTP_TRACE === "0";
   const traceOption = disableTrace ? "--trace off" : "--trace on";
+
+  // 默认生成HTML报告（--reporter=json,html），执行后由 executeCommands 收集
+  // playwright-report 目录放入 attachments，平台收集后可在报告附件中查看；
+  // 只有当明确设置TESTSOLAR_TTP_HTMLREPORT为"0"时才关闭
+  const disableHtmlReport = process.env.TESTSOLAR_TTP_HTMLREPORT === "0";
+  const reporterOption = disableHtmlReport
+    ? "--reporter=json"
+    : "--reporter=json,html";
+
+  // 默认所有用例（含成功用例）执行后自动截图，截图会作为附件上报到用例报告详情
+  // （复用 parseJsonContent 中 image/* 附件收集逻辑，成功用例的截图同样会被收集）；
+  // TESTSOLAR_TTP_SCREENSHOT 可选值：
+  //   "0"                - 关闭截图
+  //   "only-on-failure"  - 仅失败用例截图
+  //   其他值/未设置      - 所有用例截图（默认）
+  const screenshotEnv = process.env.TESTSOLAR_TTP_SCREENSHOT || "";
+  const screenshotMode =
+    screenshotEnv === "0"
+      ? "off"
+      : screenshotEnv === "only-on-failure"
+        ? "only-on-failure"
+        : "on";
+  const screenshotOption =
+    screenshotMode === "off" ? "" : `--screenshot=${screenshotMode}`;
   
   // 读取工作进程数量配置
   const workCounts = process.env.TESTSOLAR_TTP_WORKCOUNTS;
@@ -450,18 +478,18 @@ export function generateCommands(
     if (testCases.length === 0) {
       // 在 fileMode 下，即使没有具体测试用例，也要指定文件路径
       if (fileMode) {
-        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs}`;
+        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs}`;
       } else {
-        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs}`;
+        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs}`;
       }
     } else {
       if (runAllCases) {
         // 注意：casePath 在此处通常是具体的 spec 文件路径（如 tests/a/b.spec.ts），
         // 不能再拼接 "./" 前缀和结尾 "/"，否则会生成不存在的路径（如 "./tests/a/b.spec.ts/"），
         // 导致 Playwright 无法匹配到任何测试文件而抛出 "No tests found." 错误。
-        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs}`;
+        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs}`;
       } else {
-        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} ${grepPattern} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs}`;
+        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} ${grepPattern} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs}`;
       }
     }
   } else {
@@ -469,16 +497,16 @@ export function generateCommands(
     if (testCases.length === 0) {
       // 在 fileMode 下，即使没有具体测试用例，也要指定文件路径
       if (fileMode) {
-        command = `npx playwright test ${casePath} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
+        command = `npx playwright test ${casePath} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
       } else {
-        command = `npx playwright test --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
+        command = `npx playwright test ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
       }
     } else {
       if (runAllCases) {
         // 同上：不能拼接 "./" 与结尾 "/"，否则匹配不到具体的 spec 文件
-        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs}`;
+        command = `export PLAYWRIGHT_JSON_OUTPUT_NAME=${jsonName} && npx playwright test ${casePath} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs}`;
       } else {
-        command = `npx playwright test ${casePath} ${grepPattern} --reporter=json ${traceOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
+        command = `npx playwright test ${casePath} ${grepPattern} ${reporterOption} ${traceOption} ${screenshotOption} ${workersOption} ${outputOption} ${extraArgs} > ${jsonName}`;
       }
     }
   }
@@ -600,11 +628,24 @@ export function parseJsonContent(
 
               if (test.annotations) {
                 for (const annotation of test.annotations) {
-                  if (annotation.owner) {
-                    owner = annotation.owner;
-                  }
-                  if (annotation.description) {
-                    description = annotation.description;
+                  if (annotation.type === "owner") {
+                    // 新版 Playwright 规范格式 { type: "owner", description: "<负责人>" }
+                    if (annotation.description) {
+                      owner = annotation.description;
+                    }
+                  } else if (annotation.type === "description") {
+                    // 新版 Playwright 规范格式 { type: "description", description: "<用例描述>" }
+                    if (annotation.description) {
+                      description = annotation.description;
+                    }
+                  } else {
+                    // 旧版 Playwright 透传的原始格式 { owner, description }
+                    if (annotation.owner) {
+                      owner = annotation.owner;
+                    }
+                    if (annotation.description) {
+                      description = annotation.description;
+                    }
                   }
                 }
               }
@@ -827,6 +868,20 @@ export async function executeCommands(
     // 复制文件
     fs.copyFileSync(jsonFile, targetFilePath);
     console.log(`文件已复制到: ${targetFilePath}`);
+  }
+
+  // 收集 Playwright HTML 报告目录到 attachments（平台收集后可在报告附件中查看）。
+  // 注意：html reporter 每次运行会重建 playwright-report 目录，因此每条命令执行后立即收集；
+  // 目录名使用 pid+时间戳，避免按文件分组多次执行时互相覆盖。
+  const htmlReportEnabled = process.env.TESTSOLAR_TTP_HTMLREPORT !== "0";
+  const htmlReportDir = path.join(projPath, "playwright-report");
+  if (htmlReportEnabled && fs.existsSync(htmlReportDir)) {
+    const targetDir = path.join(
+      attachmentsPath,
+      `html-report-${process.pid}-${Date.now()}`,
+    );
+    fs.cpSync(htmlReportDir, targetDir, { recursive: true });
+    log.info(`HTML report copied to: ${targetDir}`);
   }
 
   // 解析 JSON 文件并处理结果

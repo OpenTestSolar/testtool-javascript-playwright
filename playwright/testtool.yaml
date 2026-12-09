@@ -54,6 +54,33 @@ parameterDefs: # 用户 use 这个测试工具时可以配置的 with 参数
         displayName: "否"
         value: '0'
     inputWidget: choices
+  - name: screenshot
+    value: 截图模式
+    desc: 默认所有用例自动截图并上报到用例报告详情（除非设置为不截图）
+    default: 'on'
+    choices:
+      - desc: "所有用例自动截图"
+        displayName: "所有用例截图"
+        value: 'on'
+      - desc: "仅失败用例自动截图"
+        displayName: "仅失败截图"
+        value: 'only-on-failure'
+      - desc: "不自动截图"
+        displayName: "不截图"
+        value: '0'
+    inputWidget: choices
+  - name: htmlReport
+    value: 是否生成HTML报告
+    desc: 默认生成HTML报告并放入attachments目录（除非设置为否）
+    default: '1'
+    choices:
+      - desc: "生成HTML报告"
+        displayName: "是"
+        value: '1'
+      - desc: "不生成HTML报告"
+        displayName: "否"
+        value: '0'
+    inputWidget: choices
   - name: workCounts
     value: 工作进程数量
     desc: playwright会根据设置的数量来并发执行用例，为空则使用默认逻辑
