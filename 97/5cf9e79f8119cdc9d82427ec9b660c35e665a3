@@ -1,0 +1,26 @@
+playwright/src/playwrightx/utils.ts
+  s_25edd8b7fe6320::t_0a0e6badc61289 520,524-528,530-532
+  s_25edd8b7fe6320::t_ade312836055bf 944-946
+  s_25edd8b7fe6320::t_904fe87e0615d1 400-492
+playwright/src/playwrightx/executor.ts
+  s_25edd8b7fe6320::t_df7072da568180 170-172
+  s_25edd8b7fe6320::t_47b819c4ec624a 13-14
+playwright/testtool.yaml
+  s_25edd8b7fe6320::t_e56dcf803385cb 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "975cf9e79f8119cdc9d82427ec9b660c35e665a3",
+  "prompts": {},
+  "sessions": {
+    "s_25edd8b7fe6320": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "ef55d5bddf0b4f21bc87a76a900aa67a",
+        "model": "glm-5.3-ioa"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
