@@ -1,9 +1,13 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, jest, test, beforeEach, afterEach } from "@jest/globals";
 import * as process from "process";
 import * as fs from "fs";
+import * as os from "os";
 import {
   executeCommand,
   isFileOrDirectory,
+  getScreenshotMode,
+  generateScreenshotWrapperConfig,
+  cleanupScreenshotWrapperConfig,
   filterTestcases,
   parseTestcase,
   generateCommands,
@@ -1011,5 +1015,135 @@ describe("parseJsonContent - skipped 状态不追加'错误信息'标题", () =>
     expect(result[key][0].result).toBe("failed");
     expect(result[key][0].content).toContain("==== 错误信息 ====");
     expect(result[key][0].content).toContain("real error");
+  });
+});
+describe("screenshot mode and wrapper config", () => {
+  let tmpProjectDir: string;
+
+  beforeEach(() => {
+    // 修复此前用例对 global.Date 的 spyOn 泄漏（会导致 Date.now 不可用）
+    jest.restoreAllMocks();
+    tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-pw-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpProjectDir, { recursive: true, force: true });
+    delete process.env.TESTSOLAR_TTP_SCREENSHOT;
+  });
+
+  describe("getScreenshotMode", () => {
+    test("returns on by default", () => {
+      delete process.env.TESTSOLAR_TTP_SCREENSHOT;
+      expect(getScreenshotMode()).toBe("on");
+    });
+
+    test("returns off when env is 0", () => {
+      process.env.TESTSOLAR_TTP_SCREENSHOT = "0";
+      expect(getScreenshotMode()).toBe("off");
+    });
+
+    test("returns only-on-failure when configured", () => {
+      process.env.TESTSOLAR_TTP_SCREENSHOT = "only-on-failure";
+      expect(getScreenshotMode()).toBe("only-on-failure");
+    });
+  });
+
+  describe("generateScreenshotWrapperConfig", () => {
+    test("returns null when screenshot is off", () => {
+      expect(generateScreenshotWrapperConfig(tmpProjectDir, "off")).toBeNull();
+      expect(
+        fs.existsSync(
+          path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        ),
+      ).toBe(false);
+    });
+
+    test("generates standalone config when no user config exists", () => {
+      const result = generateScreenshotWrapperConfig(tmpProjectDir, "on");
+      expect(result).toBe(".testsolar.screenshot.config.ts");
+      const content = fs.readFileSync(
+        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        "utf-8",
+      );
+      expect(content).toContain("screenshot: 'on'");
+      expect(content).not.toContain("import base");
+    });
+
+    test("generates wrapper importing user ts config without extension", () => {
+      fs.writeFileSync(
+        path.join(tmpProjectDir, "playwright.config.ts"),
+        "export default {};",
+      );
+      const result = generateScreenshotWrapperConfig(
+        tmpProjectDir,
+        "only-on-failure",
+      );
+      expect(result).toBe(".testsolar.screenshot.config.ts");
+      const content = fs.readFileSync(
+        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        "utf-8",
+      );
+      expect(content).toContain("import base from './playwright.config';");
+      expect(content).toContain("screenshot: 'only-on-failure'");
+    });
+
+    test("keeps extension for mjs user config", () => {
+      fs.writeFileSync(
+        path.join(tmpProjectDir, "playwright.config.mjs"),
+        "export default {};",
+      );
+      generateScreenshotWrapperConfig(tmpProjectDir, "on");
+      const content = fs.readFileSync(
+        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        "utf-8",
+      );
+      expect(content).toContain("import base from './playwright.config.mjs';");
+    });
+
+    test("returns null when writing config fails", () => {
+      // 用普通文件充当"工程目录"，writeFileSync 必然失败（ENOTDIR）
+      const blocker = path.join(tmpProjectDir, "blocker");
+      fs.writeFileSync(blocker, "not a directory");
+      expect(generateScreenshotWrapperConfig(blocker, "on")).toBeNull();
+    });
+  });
+
+  describe("cleanupScreenshotWrapperConfig", () => {
+    test("removes wrapper when exists and no-op when missing", () => {
+      const wrapperPath = path.join(
+        tmpProjectDir,
+        ".testsolar.screenshot.config.ts",
+      );
+      fs.writeFileSync(wrapperPath, "export default {};");
+      cleanupScreenshotWrapperConfig(tmpProjectDir);
+      expect(fs.existsSync(wrapperPath)).toBe(false);
+      expect(() =>
+        cleanupScreenshotWrapperConfig(tmpProjectDir),
+      ).not.toThrow();
+    });
+  });
+
+  describe("generateCommands with screenshot config", () => {
+    test("includes wrapper config option and never uses invalid --screenshot flag", () => {
+      delete process.env.TESTSOLAR_TTP_SCREENSHOT;
+      const { command } = generateCommands(
+        "tests/spec1.js",
+        ["Suite 1 Spec 1"],
+        "out.json",
+      );
+      expect(command).toContain("--config=.testsolar.screenshot.config.ts");
+      expect(command).not.toContain("--screenshot=");
+    });
+
+    test("omits config option when screenshot is off", () => {
+      process.env.TESTSOLAR_TTP_SCREENSHOT = "0";
+      const { command } = generateCommands(
+        "tests/spec1.js",
+        ["Suite 1 Spec 1"],
+        "out.json",
+      );
+      expect(command).not.toContain("--config=.testsolar.screenshot.config.ts");
+      expect(command).not.toContain("--screenshot=");
+    });
   });
 });
