@@ -10,7 +10,8 @@ import {
     generateCommands,
     groupTestCasesByPath,
     getTestcasePrefix,
-    createRunningTestResults
+    createRunningTestResults,
+    cleanupScreenshotWrapperConfig
 } from "./utils";
 
 export async function runTestCase(runParamFile: string): Promise<void> {
@@ -166,4 +167,7 @@ export async function runTestCase(runParamFile: string): Promise<void> {
             }
         }
     }
+
+    // 清理自动生成的截图 wrapper config，避免污染用户工程目录
+    cleanupScreenshotWrapperConfig(projPath);
 }

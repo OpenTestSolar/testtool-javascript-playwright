@@ -56,7 +56,7 @@ parameterDefs: # 用户 use 这个测试工具时可以配置的 with 参数
     inputWidget: choices
   - name: screenshot
     value: 截图模式
-    desc: 默认所有用例自动截图并上报到用例报告详情（除非设置为不截图）
+    desc: 默认所有用例自动截图并上报到用例报告详情（通过自动生成的config注入，无需修改工程配置）
     default: 'on'
     choices:
       - desc: "所有用例自动截图"
