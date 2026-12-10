@@ -1,0 +1,28 @@
+playwright/src/playwrightx/utils.ts
+  s_25edd8b7fe6320::t_1bc5286cea0ca5 8
+  s_25edd8b7fe6320::t_a630b83f8263bb 494-532
+  s_25edd8b7fe6320::t_ac0113b8aa722c 1009-1010
+playwright/package.json
+  h_08dfd81acc5f3e 3,21,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "37c4ea28d435e5c9612050489aeba0e9fd3778f6",
+  "prompts": {},
+  "humans": {
+    "h_08dfd81acc5f3e": {
+      "author": "erickangxu <erickangxu@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_25edd8b7fe6320": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "ef55d5bddf0b4f21bc87a76a900aa67a",
+        "model": "glm-5.3-ioa"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
