@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { createHash } from 'crypto';
+import AdmZip from "adm-zip";
 import { TestCase } from "testsolar-oss-sdk/src/testsolar_sdk/model/test";
 import log from 'testsolar-oss-sdk/src/testsolar_sdk/logger';
 import {
@@ -490,6 +491,47 @@ export function cleanupScreenshotWrapperConfig(projPath: string): void {
   }
 }
 
+// 收集 Playwright HTML 报告到 attachments 目录（平台收集后可在报告附件中查看）。
+// 关键约束：容器 SDK 只上传 attachments 目录下的**顶层文件**，不递归子目录，
+// 因此 HTML 报告必须以单文件形式放入顶层：
+// - Playwright >= 1.42 的 HTML 报告是自包含单文件（目录内仅 index.html），
+//   直接拷贝为 html-report-<pid>-<时间戳>.html，下载后可直接打开；
+// - 旧版本为多文件（index.html + data/assets），打 zip 兜底；
+// - html reporter 每次运行会重建 playwright-report 目录，因此每条命令执行后立即收集，
+//   文件名用 pid+时间戳避免按文件分组多次执行时互相覆盖。
+export function collectHtmlReport(
+  projPath: string,
+  attachmentsPath: string,
+): void {
+  const htmlReportEnabled = process.env.TESTSOLAR_TTP_HTMLREPORT !== "0";
+  const htmlReportDir = path.join(projPath, "playwright-report");
+  if (!htmlReportEnabled || !fs.existsSync(htmlReportDir)) {
+    return;
+  }
+
+  const stamp = `${process.pid}-${Date.now()}`;
+  try {
+    const entries = fs.readdirSync(htmlReportDir);
+    const onlyIndexHtml =
+      entries.length === 1 && entries[0] === "index.html";
+
+    if (onlyIndexHtml) {
+      const targetFile = path.join(attachmentsPath, `html-report-${stamp}.html`);
+      fs.copyFileSync(path.join(htmlReportDir, "index.html"), targetFile);
+      log.info(`HTML report copied to: ${targetFile}`);
+    } else {
+      const zip = new AdmZip();
+      zip.addLocalFolder(htmlReportDir);
+      const zipPath = path.join(attachmentsPath, `html-report-${stamp}.zip`);
+      zip.writeZip(zipPath);
+      log.info(`HTML report zipped to: ${zipPath}`);
+    }
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Unknown error";
+    log.error(`Failed to collect HTML report: ${msg}`);
+  }
+}
+
 export function generateCommands(
   casePath: string,
   testCases: string[],
@@ -964,19 +1006,8 @@ export async function executeCommands(
     console.log(`文件已复制到: ${targetFilePath}`);
   }
 
-  // 收集 Playwright HTML 报告目录到 attachments（平台收集后可在报告附件中查看）。
-  // 注意：html reporter 每次运行会重建 playwright-report 目录，因此每条命令执行后立即收集；
-  // 目录名使用 pid+时间戳，避免按文件分组多次执行时互相覆盖。
-  const htmlReportEnabled = process.env.TESTSOLAR_TTP_HTMLREPORT !== "0";
-  const htmlReportDir = path.join(projPath, "playwright-report");
-  if (htmlReportEnabled && fs.existsSync(htmlReportDir)) {
-    const targetDir = path.join(
-      attachmentsPath,
-      `html-report-${process.pid}-${Date.now()}`,
-    );
-    fs.cpSync(htmlReportDir, targetDir, { recursive: true });
-    log.info(`HTML report copied to: ${targetDir}`);
-  }
+  // 收集 Playwright HTML 报告到 attachments（平台收集后可在报告附件中查看）
+  collectHtmlReport(projPath, attachmentsPath);
 
   // 解析 JSON 文件并处理结果
   const testResults = parseJsonFile(projPath, jsonFile, cases);

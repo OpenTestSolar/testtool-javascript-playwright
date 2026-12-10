@@ -8,6 +8,7 @@ import {
   getScreenshotMode,
   generateScreenshotWrapperConfig,
   cleanupScreenshotWrapperConfig,
+  collectHtmlReport,
   filterTestcases,
   parseTestcase,
   generateCommands,
@@ -1145,5 +1146,71 @@ describe("screenshot mode and wrapper config", () => {
       expect(command).not.toContain("--config=.testsolar.screenshot.config.ts");
       expect(command).not.toContain("--screenshot=");
     });
+  });
+});
+
+
+describe("collectHtmlReport", () => {
+  let tmpProjectDir: string;
+  let attachmentsDir: string;
+
+  beforeEach(() => {
+    tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-html-"));
+    attachmentsDir = path.join(tmpProjectDir, "attachments");
+    fs.mkdirSync(attachmentsDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpProjectDir, { recursive: true, force: true });
+    delete process.env.TESTSOLAR_TTP_HTMLREPORT;
+  });
+
+  test("copies single-file html report (Playwright >= 1.42) to attachments top level", () => {
+    const reportDir = path.join(tmpProjectDir, "playwright-report");
+    fs.mkdirSync(reportDir);
+    fs.writeFileSync(path.join(reportDir, "index.html"), "<html>report</html>");
+
+    collectHtmlReport(tmpProjectDir, attachmentsDir);
+
+    const files = fs.readdirSync(attachmentsDir);
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^html-report-\d+-\d+\.html$/);
+    expect(
+      fs.readFileSync(path.join(attachmentsDir, files[0]), "utf-8"),
+    ).toContain("<html>report</html>");
+  });
+
+  test("zips multi-file html report (Playwright < 1.42) into attachments top level", () => {
+    const reportDir = path.join(tmpProjectDir, "playwright-report");
+    fs.mkdirSync(path.join(reportDir, "data"), { recursive: true });
+    fs.writeFileSync(path.join(reportDir, "index.html"), "<html>old report</html>");
+    fs.writeFileSync(path.join(reportDir, "data", "app.js"), "console.log(1)");
+
+    collectHtmlReport(tmpProjectDir, attachmentsDir);
+
+    const files = fs.readdirSync(attachmentsDir);
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatch(/^html-report-\d+-\d+\.zip$/);
+    const AdmZip = require("adm-zip");
+    const zip = new AdmZip(path.join(attachmentsDir, files[0]));
+    const entries = zip.getEntries().map((e: { entryName: string }) => e.entryName);
+    expect(entries).toContain("index.html");
+    expect(entries).toContain("data/app.js");
+  });
+
+  test("does nothing when playwright-report dir is missing", () => {
+    collectHtmlReport(tmpProjectDir, attachmentsDir);
+    expect(fs.readdirSync(attachmentsDir)).toHaveLength(0);
+  });
+
+  test("does nothing when html report disabled", () => {
+    process.env.TESTSOLAR_TTP_HTMLREPORT = "0";
+    const reportDir = path.join(tmpProjectDir, "playwright-report");
+    fs.mkdirSync(reportDir);
+    fs.writeFileSync(path.join(reportDir, "index.html"), "<html></html>");
+
+    collectHtmlReport(tmpProjectDir, attachmentsDir);
+
+    expect(fs.readdirSync(attachmentsDir)).toHaveLength(0);
   });
 });
