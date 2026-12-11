@@ -988,7 +988,14 @@ export async function executeCommands(
 
   const results: Record<string, SpecResult[]> = {};
 
-  const { stdout, stderr } = await executeCommand(command);
+  const { stdout, stderr } = await executeCommand(command, {
+    env: {
+      ...process.env,
+      // 禁止失败用例自动启动 HTML 报告服务；后者兼容旧版 Playwright。
+      PLAYWRIGHT_HTML_OPEN: "never",
+      PW_TEST_HTML_REPORT_OPEN: "never",
+    },
+  });
   log.info(
     `Run cmdline: ${command} \n Run stdout: ${stdout}\nRun stderr: ${stderr}`,
   );

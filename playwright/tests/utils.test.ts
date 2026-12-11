@@ -4,6 +4,7 @@ import * as fs from "fs";
 import * as os from "os";
 import {
   executeCommand,
+  executeCommands,
   isFileOrDirectory,
   getScreenshotMode,
   generateScreenshotWrapperConfig,
@@ -61,6 +62,40 @@ describe("executeCommand", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("not found");
     expect(result.error).toBeDefined();
+  });
+});
+
+describe("executeCommands", () => {
+  test("keeps HTML reports without automatically opening a report server", async () => {
+    const tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-html-open-"));
+    const attachmentsDir = path.join(tmpProjectDir, "attachments");
+    const jsonFile = path.join(tmpProjectDir, "result.json");
+    const envFile = path.join(tmpProjectDir, "env.json");
+    fs.mkdirSync(attachmentsDir);
+    fs.writeFileSync(jsonFile, JSON.stringify({ suites: [], errors: [] }));
+
+    const script =
+      `require("fs").writeFileSync(${JSON.stringify(envFile)}, JSON.stringify({` +
+      'htmlOpen: process.env.PLAYWRIGHT_HTML_OPEN,' +
+      'legacyHtmlOpen: process.env.PW_TEST_HTML_REPORT_OPEN' +
+      '}))';
+
+    try {
+      await executeCommands(
+        tmpProjectDir,
+        `${process.execPath} -e '${script}'`,
+        [],
+        jsonFile,
+        attachmentsDir,
+      );
+
+      expect(JSON.parse(fs.readFileSync(envFile, "utf-8"))).toEqual({
+        htmlOpen: "never",
+        legacyHtmlOpen: "never",
+      });
+    } finally {
+      fs.rmSync(tmpProjectDir, { recursive: true, force: true });
+    }
   });
 });
 
