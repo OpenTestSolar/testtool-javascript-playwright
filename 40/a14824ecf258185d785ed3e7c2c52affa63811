@@ -1,0 +1,31 @@
+playwright/src/playwrightx/utils.ts
+  s_b057170535145f::t_64b1bfbfe7934e 991-998
+playwright/package.json
+  h_08dfd81acc5f3e 3
+playwright/tests/utils.test.ts
+  s_b057170535145f::t_ca13fdbfcfee8b 68-72,75-77,79-91,93-101
+  s_b057170535145f::t_2b02c4270e5990 7
+  s_b057170535145f::t_6d93f79f60e2b5 73,78,92
+  s_b057170535145f::t_d2fef7823b198b 74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "40a14824ecf258185d785ed3e7c2c52affa63811",
+  "prompts": {},
+  "humans": {
+    "h_08dfd81acc5f3e": {
+      "author": "erickangxu <erickangxu@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_b057170535145f": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "a35b14d004ce45458313bb7cdc8a20a2",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
