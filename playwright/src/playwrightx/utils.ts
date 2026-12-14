@@ -502,9 +502,9 @@ export function cleanupScreenshotWrapperConfig(projPath: string): void {
 export function collectHtmlReport(
   projPath: string,
   attachmentsPath: string,
+  htmlReportDir = path.join(projPath, "playwright-report"),
 ): void {
   const htmlReportEnabled = process.env.TESTSOLAR_TTP_HTMLREPORT !== "0";
-  const htmlReportDir = path.join(projPath, "playwright-report");
   if (!htmlReportEnabled || !fs.existsSync(htmlReportDir)) {
     return;
   }
@@ -987,13 +987,17 @@ export async function executeCommands(
   generateScreenshotWrapperConfig(projPath, getScreenshotMode());
 
   const results: Record<string, SpecResult[]> = {};
+  const htmlReportDir = path.join(projPath, `playwright-report-${process.pid}`);
 
   const { stdout, stderr } = await executeCommand(command, {
     env: {
       ...process.env,
-      // 禁止失败用例自动启动 HTML 报告服务；后者兼容旧版 Playwright。
+      // 禁止失败用例自动启动 HTML 报告服务；旧变量兼容老版本 Playwright。
       PLAYWRIGHT_HTML_OPEN: "never",
       PW_TEST_HTML_REPORT_OPEN: "never",
+      // 固定输出到 projPath，避免受上层 package.json 定位影响，并按进程隔离。
+      PLAYWRIGHT_HTML_OUTPUT_DIR: htmlReportDir,
+      PLAYWRIGHT_HTML_REPORT: htmlReportDir,
     },
   });
   log.info(
@@ -1014,7 +1018,7 @@ export async function executeCommands(
   }
 
   // 收集 Playwright HTML 报告到 attachments（平台收集后可在报告附件中查看）
-  collectHtmlReport(projPath, attachmentsPath);
+  collectHtmlReport(projPath, attachmentsPath, htmlReportDir);
 
   // 解析 JSON 文件并处理结果
   const testResults = parseJsonFile(projPath, jsonFile, cases);

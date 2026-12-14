@@ -66,18 +66,23 @@ describe("executeCommand", () => {
 });
 
 describe("executeCommands", () => {
-  test("keeps HTML reports without automatically opening a report server", async () => {
+  test("uses an isolated HTML report directory and collects the report", async () => {
     const tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-html-open-"));
     const attachmentsDir = path.join(tmpProjectDir, "attachments");
     const jsonFile = path.join(tmpProjectDir, "result.json");
     const envFile = path.join(tmpProjectDir, "env.json");
+    const reportDir = path.join(tmpProjectDir, `playwright-report-${process.pid}`);
     fs.mkdirSync(attachmentsDir);
+    fs.mkdirSync(reportDir);
     fs.writeFileSync(jsonFile, JSON.stringify({ suites: [], errors: [] }));
+    fs.writeFileSync(path.join(reportDir, "index.html"), "<html>isolated report</html>");
 
     const script =
       `require("fs").writeFileSync(${JSON.stringify(envFile)}, JSON.stringify({` +
       'htmlOpen: process.env.PLAYWRIGHT_HTML_OPEN,' +
-      'legacyHtmlOpen: process.env.PW_TEST_HTML_REPORT_OPEN' +
+      'legacyHtmlOpen: process.env.PW_TEST_HTML_REPORT_OPEN,' +
+      'htmlOutputDir: process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,' +
+      'legacyHtmlOutputDir: process.env.PLAYWRIGHT_HTML_REPORT' +
       '}))';
 
     try {
@@ -92,7 +97,14 @@ describe("executeCommands", () => {
       expect(JSON.parse(fs.readFileSync(envFile, "utf-8"))).toEqual({
         htmlOpen: "never",
         legacyHtmlOpen: "never",
+        htmlOutputDir: reportDir,
+        legacyHtmlOutputDir: reportDir,
       });
+      const htmlAttachments = fs.readdirSync(attachmentsDir).filter((file) => file.endsWith(".html"));
+      expect(htmlAttachments).toHaveLength(1);
+      expect(fs.readFileSync(path.join(attachmentsDir, htmlAttachments[0]), "utf-8")).toBe(
+        "<html>isolated report</html>",
+      );
     } finally {
       fs.rmSync(tmpProjectDir, { recursive: true, force: true });
     }
