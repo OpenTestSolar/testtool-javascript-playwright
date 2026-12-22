@@ -34,6 +34,8 @@ import log from 'testsolar-oss-sdk/src/testsolar_sdk/logger';
 import Reporter from "testsolar-oss-sdk/src/testsolar_sdk/reporter";
 import { Attachment, AttachmentType, ResultType, LogLevel } from "testsolar-oss-sdk/src/testsolar_sdk/model/testresult";
 
+const getWrapperFileName = () => `.testsolar.screenshot.${process.pid}.config.ts`;
+const getWrapperPath = (projPath: string) => path.join(projPath, getWrapperFileName());
 
 describe("parsePlaywrightReport", () => {  // 更改为与测试函数名称一致
   test("should parse error JSON file and return case results", () => {  // 修正拼写错误
@@ -66,24 +68,26 @@ describe("executeCommand", () => {
 });
 
 describe("executeCommands", () => {
-  test("uses an isolated HTML report directory and collects the report", async () => {
+  test("uses the project cwd and cleans its isolated wrapper and HTML report", async () => {
     const tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-html-open-"));
     const attachmentsDir = path.join(tmpProjectDir, "attachments");
     const jsonFile = path.join(tmpProjectDir, "result.json");
     const envFile = path.join(tmpProjectDir, "env.json");
     const reportDir = path.join(tmpProjectDir, `playwright-report-${process.pid}`);
     fs.mkdirSync(attachmentsDir);
-    fs.mkdirSync(reportDir);
     fs.writeFileSync(jsonFile, JSON.stringify({ suites: [], errors: [] }));
-    fs.writeFileSync(path.join(reportDir, "index.html"), "<html>isolated report</html>");
 
     const script =
-      `require("fs").writeFileSync(${JSON.stringify(envFile)}, JSON.stringify({` +
-      'htmlOpen: process.env.PLAYWRIGHT_HTML_OPEN,' +
-      'legacyHtmlOpen: process.env.PW_TEST_HTML_REPORT_OPEN,' +
-      'htmlOutputDir: process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,' +
-      'legacyHtmlOutputDir: process.env.PLAYWRIGHT_HTML_REPORT' +
-      '}))';
+      'const fs=require("fs"),path=require("path");' +
+      'fs.mkdirSync(process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,{recursive:true});' +
+      'fs.writeFileSync(path.join(process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,"index.html"),"<html>isolated report</html>");' +
+      `fs.writeFileSync(${JSON.stringify(envFile)},JSON.stringify({` +
+      'cwd:process.cwd(),' +
+      'htmlOpen:process.env.PLAYWRIGHT_HTML_OPEN,' +
+      'legacyHtmlOpen:process.env.PW_TEST_HTML_REPORT_OPEN,' +
+      'htmlOutputDir:process.env.PLAYWRIGHT_HTML_OUTPUT_DIR,' +
+      'legacyHtmlOutputDir:process.env.PLAYWRIGHT_HTML_REPORT' +
+      '}));';
 
     try {
       await executeCommands(
@@ -95,16 +99,44 @@ describe("executeCommands", () => {
       );
 
       expect(JSON.parse(fs.readFileSync(envFile, "utf-8"))).toEqual({
+        cwd: fs.realpathSync(tmpProjectDir),
         htmlOpen: "never",
         legacyHtmlOpen: "never",
         htmlOutputDir: reportDir,
         legacyHtmlOutputDir: reportDir,
       });
+      expect(fs.existsSync(getWrapperPath(tmpProjectDir))).toBe(false);
       const htmlAttachments = fs.readdirSync(attachmentsDir).filter((file) => file.endsWith(".html"));
       expect(htmlAttachments).toHaveLength(1);
       expect(fs.readFileSync(path.join(attachmentsDir, htmlAttachments[0]), "utf-8")).toBe(
         "<html>isolated report</html>",
       );
+    } finally {
+      fs.rmSync(tmpProjectDir, { recursive: true, force: true });
+    }
+  });
+
+  test("cleans its wrapper and does not collect stale HTML after a command failure", async () => {
+    const tmpProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), "testsolar-html-stale-"));
+    const attachmentsDir = path.join(tmpProjectDir, "attachments");
+    const jsonFile = path.join(tmpProjectDir, "result.json");
+    const reportDir = path.join(tmpProjectDir, `playwright-report-${process.pid}`);
+    fs.mkdirSync(attachmentsDir);
+    fs.mkdirSync(reportDir);
+    fs.writeFileSync(jsonFile, JSON.stringify({ suites: [], errors: [] }));
+    fs.writeFileSync(path.join(reportDir, "index.html"), "<html>stale report</html>");
+
+    try {
+      await executeCommands(
+        tmpProjectDir,
+        `${process.execPath} -e 'process.exit(1)'`,
+        [],
+        jsonFile,
+        attachmentsDir,
+      );
+
+      expect(fs.existsSync(getWrapperPath(tmpProjectDir))).toBe(false);
+      expect(fs.readdirSync(attachmentsDir).filter((file) => file.endsWith(".html"))).toHaveLength(0);
     } finally {
       fs.rmSync(tmpProjectDir, { recursive: true, force: true });
     }
@@ -1101,16 +1133,16 @@ describe("screenshot mode and wrapper config", () => {
       expect(generateScreenshotWrapperConfig(tmpProjectDir, "off")).toBeNull();
       expect(
         fs.existsSync(
-          path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+          getWrapperPath(tmpProjectDir),
         ),
       ).toBe(false);
     });
 
     test("generates standalone config when no user config exists", () => {
       const result = generateScreenshotWrapperConfig(tmpProjectDir, "on");
-      expect(result).toBe(".testsolar.screenshot.config.ts");
+      expect(result).toBe(getWrapperFileName());
       const content = fs.readFileSync(
-        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        getWrapperPath(tmpProjectDir),
         "utf-8",
       );
       expect(content).toContain("screenshot: 'on'");
@@ -1126,9 +1158,9 @@ describe("screenshot mode and wrapper config", () => {
         tmpProjectDir,
         "only-on-failure",
       );
-      expect(result).toBe(".testsolar.screenshot.config.ts");
+      expect(result).toBe(getWrapperFileName());
       const content = fs.readFileSync(
-        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        getWrapperPath(tmpProjectDir),
         "utf-8",
       );
       expect(content).toContain("import base from './playwright.config';");
@@ -1142,7 +1174,7 @@ describe("screenshot mode and wrapper config", () => {
       );
       generateScreenshotWrapperConfig(tmpProjectDir, "on");
       const content = fs.readFileSync(
-        path.join(tmpProjectDir, ".testsolar.screenshot.config.ts"),
+        getWrapperPath(tmpProjectDir),
         "utf-8",
       );
       expect(content).toContain("import base from './playwright.config.mjs';");
@@ -1157,14 +1189,17 @@ describe("screenshot mode and wrapper config", () => {
   });
 
   describe("cleanupScreenshotWrapperConfig", () => {
-    test("removes wrapper when exists and no-op when missing", () => {
-      const wrapperPath = path.join(
+    test("removes only the current process wrapper and no-op when missing", () => {
+      const wrapperPath = getWrapperPath(tmpProjectDir);
+      const otherWrapperPath = path.join(
         tmpProjectDir,
-        ".testsolar.screenshot.config.ts",
+        `.testsolar.screenshot.${process.pid + 1}.config.ts`,
       );
       fs.writeFileSync(wrapperPath, "export default {};");
+      fs.writeFileSync(otherWrapperPath, "export default {};");
       cleanupScreenshotWrapperConfig(tmpProjectDir);
       expect(fs.existsSync(wrapperPath)).toBe(false);
+      expect(fs.existsSync(otherWrapperPath)).toBe(true);
       expect(() =>
         cleanupScreenshotWrapperConfig(tmpProjectDir),
       ).not.toThrow();
@@ -1172,15 +1207,25 @@ describe("screenshot mode and wrapper config", () => {
   });
 
   describe("generateCommands with screenshot config", () => {
-    test("includes wrapper config option and never uses invalid --screenshot flag", () => {
+    test("includes process-specific wrapper config and never uses invalid --screenshot flag", () => {
       delete process.env.TESTSOLAR_TTP_SCREENSHOT;
       const { command } = generateCommands(
         "tests/spec1.js",
         ["Suite 1 Spec 1"],
         "out.json",
       );
-      expect(command).toContain("--config=.testsolar.screenshot.config.ts");
+      expect(command).toContain(`--config=${getWrapperFileName()}`);
       expect(command).not.toContain("--screenshot=");
+    });
+
+    test("uses an absolute process-specific config when project path is provided", () => {
+      const { command } = generateCommands(
+        "tests/spec1.js",
+        ["Suite 1 Spec 1"],
+        "out.json",
+        tmpProjectDir,
+      );
+      expect(command).toContain(`--config="${getWrapperPath(tmpProjectDir)}"`);
     });
 
     test("omits config option when screenshot is off", () => {
@@ -1190,7 +1235,7 @@ describe("screenshot mode and wrapper config", () => {
         ["Suite 1 Spec 1"],
         "out.json",
       );
-      expect(command).not.toContain("--config=.testsolar.screenshot.config.ts");
+      expect(command).not.toContain("--config=");
       expect(command).not.toContain("--screenshot=");
     });
   });

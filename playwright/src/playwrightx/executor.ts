@@ -10,8 +10,7 @@ import {
     generateCommands,
     groupTestCasesByPath,
     getTestcasePrefix,
-    createRunningTestResults,
-    cleanupScreenshotWrapperConfig
+    createRunningTestResults
 } from "./utils";
 
 export async function runTestCase(runParamFile: string): Promise<void> {
@@ -58,7 +57,8 @@ export async function runTestCase(runParamFile: string): Promise<void> {
         const { command, testIdentifiers } = generateCommands(
             "", // 空路径表示所有文件
             [], // 空数组表示所有测试
-            jsonName
+            jsonName,
+            projPath
         );
         
         // 上报所有选择的测试用例为运行中状态
@@ -115,7 +115,7 @@ export async function runTestCase(runParamFile: string): Promise<void> {
                     const jsonName = casePath.replace(/\//g, "_") + "_pid_" + process.pid + ".json";
                     // 在fileMode下，只运行文件，不指定具体测试用例
                     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                    const { command, testIdentifiers } = generateCommands(casePath, [], jsonName);
+                    const { command, testIdentifiers } = generateCommands(casePath, [], jsonName, projPath);
                     // 注意：在fileMode下，testIdentifiers不会被使用，但仍需要解构以保持函数接口一致性
                     const testResults = await executeCommands(
                         projPath,
@@ -147,7 +147,7 @@ export async function runTestCase(runParamFile: string): Promise<void> {
                     // 执行命令并解析用例生成的 JSON 文件
                     log.info(`当前进程ID: ${process.pid}`)
                     const jsonName = casePath.replace(/\//g, "_") + "_pid_" + process.pid + ".json";
-                    const { command, testIdentifiers } = generateCommands(casePath, testcases, jsonName);
+                    const { command, testIdentifiers } = generateCommands(casePath, testcases, jsonName, projPath);
                     const testResults = await executeCommands(
                         projPath,
                         command,
@@ -167,7 +167,4 @@ export async function runTestCase(runParamFile: string): Promise<void> {
             }
         }
     }
-
-    // 清理自动生成的截图 wrapper config，避免污染用户工程目录
-    cleanupScreenshotWrapperConfig(projPath);
 }

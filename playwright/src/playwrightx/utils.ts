@@ -399,8 +399,14 @@ export const parseTestcase = (
 
 /// 生成运行测试用例的命令
 
-// 截图 wrapper config 固定文件名（相对用户工程根目录，playwright 命令在该目录下执行）
-export const SCREENSHOT_WRAPPER_CONFIG = ".testsolar.screenshot.config.ts";
+// 每个 run.js 进程使用独立 wrapper，避免并发进程覆盖或删除彼此的配置。
+function getScreenshotWrapperConfigName(): string {
+  return `.testsolar.screenshot.${process.pid}.config.ts`;
+}
+
+function getScreenshotWrapperConfigPath(projPath: string): string {
+  return path.join(projPath, getScreenshotWrapperConfigName());
+}
 
 // 读取截图模式配置（取值与 Playwright use.screenshot 一致：on / only-on-failure / off）
 export function getScreenshotMode(): string {
@@ -429,7 +435,7 @@ export function generateScreenshotWrapperConfig(
     return null;
   }
 
-  const wrapperPath = path.join(projPath, SCREENSHOT_WRAPPER_CONFIG);
+  const wrapperPath = getScreenshotWrapperConfigPath(projPath);
   const candidates = [
     "playwright.config.ts",
     "playwright.config.js",
@@ -469,7 +475,7 @@ export default {
   try {
     fs.writeFileSync(wrapperPath, content, "utf-8");
     log.info(`Generated screenshot wrapper config: ${wrapperPath}`);
-    return SCREENSHOT_WRAPPER_CONFIG;
+    return getScreenshotWrapperConfigName();
   } catch (error) {
     const msg = error instanceof Error ? error.message : "Unknown error";
     log.error(`Failed to generate screenshot wrapper config: ${msg}`);
@@ -479,7 +485,7 @@ export default {
 
 // 清理生成的截图 wrapper config（任务结束时调用，避免污染用户工程目录）
 export function cleanupScreenshotWrapperConfig(projPath: string): void {
-  const wrapperPath = path.join(projPath, SCREENSHOT_WRAPPER_CONFIG);
+  const wrapperPath = getScreenshotWrapperConfigPath(projPath);
   try {
     if (fs.existsSync(wrapperPath)) {
       fs.rmSync(wrapperPath);
@@ -536,6 +542,7 @@ export function generateCommands(
   casePath: string,
   testCases: string[],
   jsonName: string,
+  projPath = "",
 ): { command: string; testIdentifiers: string[] } {
   const testIdentifiers: string[] = [];
 
@@ -568,10 +575,13 @@ export function generateCommands(
   // wrapper 会继承用户 config，无需用户修改工程配置。
   // executeCommands 会在执行命令前调用 generateScreenshotWrapperConfig 生成该文件。
   const screenshotMode = getScreenshotMode();
+  const screenshotConfig = projPath
+    ? `"${escapeShellDoubleQuoted(getScreenshotWrapperConfigPath(projPath))}"`
+    : getScreenshotWrapperConfigName();
   const screenshotOption =
     screenshotMode === "off"
       ? ""
-      : `--config=${SCREENSHOT_WRAPPER_CONFIG}`;
+      : `--config=${screenshotConfig}`;
   
   // 读取工作进程数量配置
   const workCounts = process.env.TESTSOLAR_TTP_WORKCOUNTS;
@@ -988,42 +998,49 @@ export async function executeCommands(
 
   const results: Record<string, SpecResult[]> = {};
   const htmlReportDir = path.join(projPath, `playwright-report-${process.pid}`);
+  // 同一 run.js 进程会执行多个文件，避免启动失败时误收上一次报告。
+  fs.rmSync(htmlReportDir, { recursive: true, force: true });
 
-  const { stdout, stderr } = await executeCommand(command, {
-    env: {
-      ...process.env,
-      // 禁止失败用例自动启动 HTML 报告服务；旧变量兼容老版本 Playwright。
-      PLAYWRIGHT_HTML_OPEN: "never",
-      PW_TEST_HTML_REPORT_OPEN: "never",
-      // 固定输出到 projPath，避免受上层 package.json 定位影响，并按进程隔离。
-      PLAYWRIGHT_HTML_OUTPUT_DIR: htmlReportDir,
-      PLAYWRIGHT_HTML_REPORT: htmlReportDir,
-    },
-  });
-  log.info(
-    `Run cmdline: ${command} \n Run stdout: ${stdout}\nRun stderr: ${stderr}`,
-  );
+  try {
+    const { stdout, stderr } = await executeCommand(command, {
+      cwd: projPath,
+      env: {
+        ...process.env,
+        // 禁止失败用例自动启动 HTML 报告服务；旧变量兼容老版本 Playwright。
+        PLAYWRIGHT_HTML_OPEN: "never",
+        PW_TEST_HTML_REPORT_OPEN: "never",
+        // 固定输出到 projPath，避免受上层 package.json 定位影响，并按进程隔离。
+        PLAYWRIGHT_HTML_OUTPUT_DIR: htmlReportDir,
+        PLAYWRIGHT_HTML_REPORT: htmlReportDir,
+      },
+    });
+    log.info(
+      `Run cmdline: ${command} \n Run stdout: ${stdout}\nRun stderr: ${stderr}`,
+    );
 
+    // 检查 JSON 文件是否存在
+    if (!fs.existsSync(jsonFile)) {
+      console.error(`用例json文件不存在: ${jsonFile}`);
+    } else {
+      // 定义目标文件路径
+      const targetFilePath = path.join(attachmentsPath, path.basename(jsonFile));
 
-  // 检查 JSON 文件是否存在
-  if (!fs.existsSync(jsonFile)) {
-    console.error(`用例json文件不存在: ${jsonFile}`);
-  } else {
-    // 定义目标文件路径
-    const targetFilePath = path.join(attachmentsPath, path.basename(jsonFile));
+      // 复制文件
+      fs.copyFileSync(jsonFile, targetFilePath);
+      console.log(`文件已复制到: ${targetFilePath}`);
+    }
 
-    // 复制文件
-    fs.copyFileSync(jsonFile, targetFilePath);
-    console.log(`文件已复制到: ${targetFilePath}`);
+    // 收集 Playwright HTML 报告到 attachments（平台收集后可在报告附件中查看）
+    collectHtmlReport(projPath, attachmentsPath, htmlReportDir);
+
+    // 解析 JSON 文件并处理结果
+    const testResults = parseJsonFile(projPath, jsonFile, cases);
+    Object.assign(results, testResults);
+    return testResults;
+  } finally {
+    // 每条命令结束后仅清理当前进程自己的 wrapper，失败路径也执行。
+    cleanupScreenshotWrapperConfig(projPath);
   }
-
-  // 收集 Playwright HTML 报告到 attachments（平台收集后可在报告附件中查看）
-  collectHtmlReport(projPath, attachmentsPath, htmlReportDir);
-
-  // 解析 JSON 文件并处理结果
-  const testResults = parseJsonFile(projPath, jsonFile, cases);
-  Object.assign(results, testResults);
-  return testResults;
 }
 
 export function groupTestCasesByPath(
