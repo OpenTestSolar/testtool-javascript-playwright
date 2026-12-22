@@ -1,0 +1,42 @@
+playwright/tests/utils.test.ts
+  s_b057170535145f::t_bcaeb9571bf2d5 1136,1145,1163,1177
+  s_b057170535145f::t_7476ae0001b320 1192-1194,1196,1199,1202,1210,1217,1221-1230,1238
+  s_b057170535145f::t_db3d8f1d22cd83 37-38
+  s_b057170535145f::t_3a14db97488d15 1143,1161
+  s_b057170535145f::t_58b4c6488e8635 71,81-90,102,108,118-139
+playwright/src/playwrightx/utils.ts
+  s_b057170535145f::t_4c2b5ad0a19eab 545
+  s_b057170535145f::t_b5e120fd3edec4 478
+  s_b057170535145f::t_a14ec28ed2e0f0 402-409
+  s_b057170535145f::t_32ae27ef5ba290 438,488
+  s_b057170535145f::t_81a3a83161dfae 578-580,584
+  s_b057170535145f::t_72543d54d90f1c 1001-1002,1004-1019,1021-1026,1028-1031,1033-1034,1036-1043
+playwright/src/playwrightx/executor.ts
+  s_b057170535145f::t_0734835545b3d0 118
+  s_b057170535145f::t_b2908366283d12 150
+  s_b057170535145f::t_7fddd36acd5010 13
+  s_b057170535145f::t_515958f4171819 60-61
+playwright/package.json
+  h_08dfd81acc5f3e 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.13",
+  "base_commit_sha": "46e7ac648de5aa83e9b8aa2852cc9f7774d1b556",
+  "prompts": {},
+  "humans": {
+    "h_08dfd81acc5f3e": {
+      "author": "erickangxu <erickangxu@tencent.com>"
+    }
+  },
+  "sessions": {
+    "s_b057170535145f": {
+      "agent_id": {
+        "tool": "codebuddy",
+        "id": "a35b14d004ce45458313bb7cdc8a20a2",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "erickangxu <erickangxu@tencent.com>"
+    }
+  }
+}
